@@ -1,0 +1,3 @@
+[submodule "3rd-party/Evaluator"]
+	path = 3rd-party/Evaluator
+	url = https://github.com/NVIDIA-NeMo/Evaluator.git

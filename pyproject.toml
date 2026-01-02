@@ -1,0 +1,13 @@
+[project]
+name = "nemo-evals"
+version = "0.1.0"
+description = "LLM evaluation workspace using NeMo Evaluator"
+requires-python = ">=3.10"
+dependencies = [
+    "nemo-evaluator-launcher",
+    "vllm",
+]
+
+[tool.uv]
+dev-dependencies = []
+
