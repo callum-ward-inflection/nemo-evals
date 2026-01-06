@@ -1,0 +1,146 @@
+# SPDX-FileCopyrightText: Copyright (c) 2025, NVIDIA CORPORATION. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Starter benchmark suite - customize by adding/removing tasks below.
+#
+# NeMo Evaluator supports 100+ benchmarks across 18 harnesses. This config
+# includes a representative subset. See full list: `uv run nemo-evaluator-launcher ls tasks`
+#
+# Each benchmark = 1 Slurm job. Jobs request minimal resources (4 CPUs, 16GB, no GPUs)
+# and can run across multiple nodes. With --exclusive disabled, jobs share nodes.
+#
+# Usage:
+#   nemo-evaluator-launcher run --config configs/eval_suite.yaml \
+#       -o target.api_endpoint.url=http://YOUR_IP:8000/v1/chat/completions \
+#       -o target.api_endpoint.model_id=your-model-id
+#
+# Add more benchmarks by appending to the tasks list below. Examples:
+#   - name: simple_evals.AIME_2025
+#   - name: lm-evaluation-harness.bbh
+#   - name: livecodebench.livecodebench_0824_0225
+#   - name: mtbench.mtbench
+#   - name: bigcode-evaluation-harness.humanevalplus
+
+defaults:
+  - execution: slurm/default
+  - deployment: none
+  - _self_
+
+# ═══════════════════════════════════════════════════════════════════
+# EXECUTION - Slurm settings (minimal resources per job)
+# ═══════════════════════════════════════════════════════════════════
+execution:
+  hostname: localhost
+  username: ${oc.env:USER}
+  account: root
+  output_dir: /mnt/data/evals/${target.api_endpoint.model_id}
+  partition: hpc-low
+  walltime: "04:00:00"
+  num_nodes: 1
+  ntasks_per_node: 1
+  
+  # Minimal resources - no GPUs, just CPU for API calls
+  gres: "gpu:0"
+  cpus_per_task: 4
+  mem_per_cpu: 4G
+  
+  env_vars:
+    evaluation:
+      HF_TOKEN: ${oc.env:HF_TOKEN,}
+      HF_HOME: /mnt/data/models/hf_model_dir
+  
+  mounts:
+    evaluation:
+      /mnt/data/models/hf_model_dir: /mnt/data/models/hf_model_dir
+    mount_home: true
+
+# ═══════════════════════════════════════════════════════════════════
+# TARGET - Your vLLM server endpoint
+# ═══════════════════════════════════════════════════════════════════
+target:
+  api_endpoint:
+    url: ???
+    model_id: ???
+
+# ═══════════════════════════════════════════════════════════════════
+# EVALUATION
+# ═══════════════════════════════════════════════════════════════════
+evaluation:
+  nemo_evaluator_config:
+    config:
+      params:
+        request_timeout: 600
+        parallelism: 32
+
+  tasks:
+    # ─────────────────────────────────────────────────────────────────
+    # Chat benchmarks (use /v1/chat/completions)
+    # ─────────────────────────────────────────────────────────────────
+    
+    # Math & Reasoning
+    - name: lm-evaluation-harness.gsm8k_cot_instruct    # Grade school math
+    - name: simple_evals.math_test_500                   # Competition math (MATH-500)
+    - name: simple_evals.AIME_2024                       # Math olympiad 2024
+    - name: simple_evals.AIME_2025                       # Math olympiad 2025
+    
+    # Code
+    - name: simple_evals.humaneval                       # Python coding
+    
+    # Knowledge
+    - name: simple_evals.mmlu_pro                        # Multi-domain knowledge
+    - name: lm-evaluation-harness.gpqa_diamond_cot       # PhD-level science
+      env_vars:
+        HF_TOKEN: ${oc.env:HF_TOKEN,}
+    - name: lm-evaluation-harness.truthfulqa             # Factuality
+    
+    # Instruction Following
+    - name: lm-evaluation-harness.ifeval                 # Instruction following
+
+    # Log-probability benchmarks (completions endpoint)
+    - name: lm-evaluation-harness.hellaswag
+      nemo_evaluator_config:
+        target:
+          api_endpoint:
+            url: ${oc.decode:${oc.env:COMPLETIONS_URL,${target.api_endpoint.url}}}
+        config:
+          params:
+            parallelism: 16
+            extra:
+              tokenizer: ${target.api_endpoint.model_id}
+              tokenizer_backend: huggingface
+
+    - name: lm-evaluation-harness.winogrande
+      nemo_evaluator_config:
+        target:
+          api_endpoint:
+            url: ${oc.decode:${oc.env:COMPLETIONS_URL,${target.api_endpoint.url}}}
+        config:
+          params:
+            parallelism: 16
+            extra:
+              tokenizer: ${target.api_endpoint.model_id}
+              tokenizer_backend: huggingface
+
+    - name: lm-evaluation-harness.piqa
+      nemo_evaluator_config:
+        target:
+          api_endpoint:
+            url: ${oc.decode:${oc.env:COMPLETIONS_URL,${target.api_endpoint.url}}}
+        config:
+          params:
+            parallelism: 16
+            extra:
+              tokenizer: ${target.api_endpoint.model_id}
+              tokenizer_backend: huggingface
+
+    - name: lm-evaluation-harness.arc_challenge
+      nemo_evaluator_config:
+        target:
+          api_endpoint:
+            url: ${oc.decode:${oc.env:COMPLETIONS_URL,${target.api_endpoint.url}}}
+        config:
+          params:
+            parallelism: 16
+            extra:
+              tokenizer: ${target.api_endpoint.model_id}
+              tokenizer_backend: huggingface

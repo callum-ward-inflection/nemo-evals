@@ -11,3 +11,8 @@ dependencies = [
 [tool.uv]
 dev-dependencies = []
 
+[tool.uv.sources]
+# Use local patched version from submodule instead of PyPI
+nemo-evaluator-launcher = { path = "3rd-party/Evaluator/packages/nemo-evaluator-launcher", editable = true }
+nemo-evaluator = { path = "3rd-party/Evaluator/packages/nemo-evaluator", editable = true }
+
