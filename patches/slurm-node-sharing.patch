@@ -1,0 +1,41 @@
+diff --git a/packages/nemo-evaluator-launcher/src/nemo_evaluator_launcher/executors/slurm/executor.py b/packages/nemo-evaluator-launcher/src/nemo_evaluator_launcher/executors/slurm/executor.py
+index fb6bc5c..41e4c2b 100644
+--- a/packages/nemo-evaluator-launcher/src/nemo_evaluator_launcher/executors/slurm/executor.py
++++ b/packages/nemo-evaluator-launcher/src/nemo_evaluator_launcher/executors/slurm/executor.py
+@@ -546,6 +546,10 @@ def _create_slurm_sbatch_script(
+         s += "#SBATCH --gpus-per-node {}\n".format(cfg.execution.gpus_per_node)
+     if hasattr(cfg.execution, "gres"):
+         s += "#SBATCH --gres {}\n".format(cfg.execution.gres)
++    if cfg.execution.get("cpus_per_task", None) is not None:
++        s += "#SBATCH --cpus-per-task {}\n".format(cfg.execution.cpus_per_task)
++    if cfg.execution.get("mem_per_cpu", None) is not None:
++        s += "#SBATCH --mem-per-cpu {}\n".format(cfg.execution.mem_per_cpu)
+     if cfg.execution.get("sbatch_comment"):
+         s += "#SBATCH --comment='{}'\n".format(cfg.execution.sbatch_comment)
+     job_name = "{account}-{subproject}.{details}".format(
+@@ -554,7 +558,7 @@ def _create_slurm_sbatch_script(
+         details=remote_task_subdir.name,
+     )
+     s += "#SBATCH --job-name {}\n".format(job_name)
+-    s += "#SBATCH --exclusive\n"
++    # s += "#SBATCH --exclusive\n"  # Disabled to allow GPU sharing on nodes
+     s += "#SBATCH --no-requeue\n"  # We have our own auto-resume logic
+     s += "#SBATCH --output {}\n".format(remote_task_subdir / "logs" / "slurm-%A.log")
+     s += "\n"
+@@ -712,11 +716,13 @@ def _create_slurm_sbatch_script(
+     s += "srun --mpi pmix --overlap "
+     s += "--nodes 1 --ntasks 1 "  # Client always runs on single node
+     s += "--container-image {} ".format(eval_image)
+-    evaluation_env_var_names = list(
+-        cfg.execution.get("env_vars", {}).get("evaluation", {})
++    # Include both global and task-level env_vars in container-env
++    evaluation_env_var_names = set(
++        cfg.execution.get("env_vars", {}).get("evaluation", {}).keys()
+     )
++    evaluation_env_var_names.update(task.get("env_vars", {}).keys())
+     if evaluation_env_var_names:
+-        s += "--container-env {} ".format(",".join(evaluation_env_var_names))
++        s += "--container-env {} ".format(",".join(sorted(evaluation_env_var_names)))
+     if not cfg.execution.get("mounts", {}).get("mount_home", True):
+         s += "--no-container-mount-home "
+ 

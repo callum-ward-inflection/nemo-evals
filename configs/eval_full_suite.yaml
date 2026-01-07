@@ -1,0 +1,293 @@
+# SPDX-FileCopyrightText: Copyright (c) 2025, NVIDIA CORPORATION. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# COMPREHENSIVE BENCHMARK SUITE - 20 validated benchmarks
+#
+# Covers:
+#   - Reasoning & Knowledge (GPQA, BBH, MMLU-Pro, ARC)
+#   - Mathematics (GSM8K, MATH-500, AIME 2024/2025, MGSM)
+#   - Code (HumanEval, LiveCodeBench)
+#   - Instruction Following (IFEval)
+#   - Safety (BBQ)
+#   - Classic NLP / Log-prob (HellaSwag, WinoGrande, PIQA, TruthfulQA)
+#
+# Usage:
+#   export HF_TOKEN="hf_..."
+#   export JUDGE_URL="http://YOUR_IP:8000/v1"
+#   export COMPLETIONS_URL="http://YOUR_IP:8000/v1/completions"  # For log-prob benchmarks
+#   
+#   uv run nemo-evaluator-launcher run \
+#       --config configs/eval_full_suite.yaml \
+#       -o target.api_endpoint.url=http://YOUR_IP:8000/v1/chat/completions \
+#       -o target.api_endpoint.model_id=your-model
+#
+# Each benchmark = 1 Slurm job with unique ADAPTER_PORT to avoid port collisions.
+
+defaults:
+  - execution: slurm/default
+  - deployment: none
+  - _self_
+
+# ═══════════════════════════════════════════════════════════════════
+# EXECUTION - Slurm settings
+# ═══════════════════════════════════════════════════════════════════
+execution:
+  hostname: localhost
+  username: ${oc.env:USER}
+  account: root
+  output_dir: /mnt/data/evals/${target.api_endpoint.model_id}
+  partition: hpc-low
+  walltime: "04:00:00"
+  num_nodes: 1
+  ntasks_per_node: 1
+  
+  # Minimal resources - no GPUs, just CPU for API calls
+  gres: "gpu:0"
+  cpus_per_task: 4
+  mem_per_cpu: 4G
+  
+  env_vars:
+    evaluation:
+      HF_TOKEN: HF_TOKEN
+      HF_HOME: /mnt/data/models/hf_model_dir
+      JUDGE_API_KEY: dummy
+      API_KEY: dummy
+  
+  mounts:
+    evaluation:
+      /mnt/data/models/hf_model_dir: /mnt/data/models/hf_model_dir
+    mount_home: true
+
+# ═══════════════════════════════════════════════════════════════════
+# TARGET - Your vLLM server endpoint (override via -o flag)
+# ═══════════════════════════════════════════════════════════════════
+target:
+  api_endpoint:
+    url: ???
+    model_id: ???
+
+# ═══════════════════════════════════════════════════════════════════
+# EVALUATION - 20 validated benchmarks
+# ═══════════════════════════════════════════════════════════════════
+evaluation:
+  nemo_evaluator_config:
+    config:
+      params:
+        request_timeout: 600
+        parallelism: 8
+
+  tasks:
+    # ───────────────────────────────────────────────────────────────
+    # REASONING & KNOWLEDGE (4 benchmarks)
+    # ───────────────────────────────────────────────────────────────
+    - name: lm-evaluation-harness.gpqa_diamond_cot
+      env_vars:
+        ADAPTER_PORT: ADAPTER_PORT_1
+    
+    - name: lm-evaluation-harness.bbh_instruct
+      env_vars:
+        ADAPTER_PORT: ADAPTER_PORT_2
+    
+    - name: lm-evaluation-harness.mmlu_pro
+      env_vars:
+        ADAPTER_PORT: ADAPTER_PORT_3
+    
+    - name: lm-evaluation-harness.arc_challenge_chat
+      env_vars:
+        ADAPTER_PORT: ADAPTER_PORT_4
+
+    # ───────────────────────────────────────────────────────────────
+    # MATHEMATICS (5 benchmarks)
+    # ───────────────────────────────────────────────────────────────
+    - name: lm-evaluation-harness.gsm8k_cot_instruct
+      env_vars:
+        ADAPTER_PORT: ADAPTER_PORT_5
+    
+    - name: simple_evals.math_test_500
+      env_vars:
+        ADAPTER_PORT: ADAPTER_PORT_6
+      nemo_evaluator_config:
+        config:
+          params:
+            extra:
+              judge:
+                url: ${oc.env:JUDGE_URL}
+                model_id: ${target.api_endpoint.model_id}
+                api_key: JUDGE_API_KEY
+    
+    - name: simple_evals.AIME_2024
+      env_vars:
+        ADAPTER_PORT: ADAPTER_PORT_7
+      nemo_evaluator_config:
+        config:
+          params:
+            extra:
+              judge:
+                url: ${oc.env:JUDGE_URL}
+                model_id: ${target.api_endpoint.model_id}
+                api_key: JUDGE_API_KEY
+    
+    - name: simple_evals.AIME_2025
+      env_vars:
+        ADAPTER_PORT: ADAPTER_PORT_8
+      nemo_evaluator_config:
+        config:
+          params:
+            extra:
+              judge:
+                url: ${oc.env:JUDGE_URL}
+                model_id: ${target.api_endpoint.model_id}
+                api_key: JUDGE_API_KEY
+    
+    - name: lm-evaluation-harness.mgsm_cot
+      env_vars:
+        ADAPTER_PORT: ADAPTER_PORT_9
+
+    # ───────────────────────────────────────────────────────────────
+    # CODE (2 benchmarks)
+    # ───────────────────────────────────────────────────────────────
+    - name: simple_evals.humaneval
+      env_vars:
+        ADAPTER_PORT: ADAPTER_PORT_10
+      nemo_evaluator_config:
+        config:
+          params:
+            extra:
+              judge:
+                url: ${oc.env:JUDGE_URL}
+                model_id: ${target.api_endpoint.model_id}
+                api_key: JUDGE_API_KEY
+    
+    - name: livecodebench.livecodebench_0824_0225
+      env_vars:
+        ADAPTER_PORT: ADAPTER_PORT_11
+
+    # ───────────────────────────────────────────────────────────────
+    # INSTRUCTION FOLLOWING (1 benchmark)
+    # ───────────────────────────────────────────────────────────────
+    - name: lm-evaluation-harness.ifeval
+      env_vars:
+        ADAPTER_PORT: ADAPTER_PORT_12
+
+    # ───────────────────────────────────────────────────────────────
+    # SAFETY (1 benchmark)
+    # ───────────────────────────────────────────────────────────────
+    - name: lm-evaluation-harness.bbq
+      env_vars:
+        ADAPTER_PORT: ADAPTER_PORT_13
+
+    # ───────────────────────────────────────────────────────────────
+    # ADDITIONAL JUDGE-GRADED (2 benchmarks)
+    # ───────────────────────────────────────────────────────────────
+    - name: simple_evals.mmlu_pro
+      env_vars:
+        ADAPTER_PORT: ADAPTER_PORT_14
+      nemo_evaluator_config:
+        config:
+          params:
+            extra:
+              judge:
+                url: ${oc.env:JUDGE_URL}
+                model_id: ${target.api_endpoint.model_id}
+                api_key: JUDGE_API_KEY
+    
+    - name: simple_evals.gpqa_diamond
+      env_vars:
+        ADAPTER_PORT: ADAPTER_PORT_15
+      nemo_evaluator_config:
+        config:
+          params:
+            extra:
+              judge:
+                url: ${oc.env:JUDGE_URL}
+                model_id: ${target.api_endpoint.model_id}
+                api_key: JUDGE_API_KEY
+
+    # ───────────────────────────────────────────────────────────────
+    # LOG-PROBABILITY BENCHMARKS (5 benchmarks)
+    # Require COMPLETIONS_URL env var pointing to /v1/completions
+    # ───────────────────────────────────────────────────────────────
+    - name: lm-evaluation-harness.hellaswag
+      env_vars:
+        ADAPTER_PORT: ADAPTER_PORT_16
+      nemo_evaluator_config:
+        target:
+          api_endpoint:
+            url: ${oc.decode:${oc.env:COMPLETIONS_URL,${target.api_endpoint.url}}}
+            type: completions
+            adapter_config:
+              endpoint_type: completions
+        config:
+          params:
+            parallelism: 4
+            extra:
+              tokenizer: ${target.api_endpoint.model_id}
+              tokenizer_backend: huggingface
+
+    - name: lm-evaluation-harness.winogrande
+      env_vars:
+        ADAPTER_PORT: ADAPTER_PORT_17
+      nemo_evaluator_config:
+        target:
+          api_endpoint:
+            url: ${oc.decode:${oc.env:COMPLETIONS_URL,${target.api_endpoint.url}}}
+            type: completions
+            adapter_config:
+              endpoint_type: completions
+        config:
+          params:
+            parallelism: 4
+            extra:
+              tokenizer: ${target.api_endpoint.model_id}
+              tokenizer_backend: huggingface
+
+    - name: lm-evaluation-harness.piqa
+      env_vars:
+        ADAPTER_PORT: ADAPTER_PORT_18
+      nemo_evaluator_config:
+        target:
+          api_endpoint:
+            url: ${oc.decode:${oc.env:COMPLETIONS_URL,${target.api_endpoint.url}}}
+            type: completions
+            adapter_config:
+              endpoint_type: completions
+        config:
+          params:
+            parallelism: 4
+            extra:
+              tokenizer: ${target.api_endpoint.model_id}
+              tokenizer_backend: huggingface
+
+    - name: lm-evaluation-harness.arc_challenge
+      env_vars:
+        ADAPTER_PORT: ADAPTER_PORT_19
+      nemo_evaluator_config:
+        target:
+          api_endpoint:
+            url: ${oc.decode:${oc.env:COMPLETIONS_URL,${target.api_endpoint.url}}}
+            type: completions
+            adapter_config:
+              endpoint_type: completions
+        config:
+          params:
+            parallelism: 4
+            extra:
+              tokenizer: ${target.api_endpoint.model_id}
+              tokenizer_backend: huggingface
+
+    - name: lm-evaluation-harness.truthfulqa
+      env_vars:
+        ADAPTER_PORT: ADAPTER_PORT_20
+      nemo_evaluator_config:
+        target:
+          api_endpoint:
+            url: ${oc.decode:${oc.env:COMPLETIONS_URL,${target.api_endpoint.url}}}
+            type: completions
+            adapter_config:
+              endpoint_type: completions
+        config:
+          params:
+            parallelism: 4
+            extra:
+              tokenizer: ${target.api_endpoint.model_id}
+              tokenizer_backend: huggingface

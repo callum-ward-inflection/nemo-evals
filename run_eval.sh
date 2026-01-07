@@ -3,15 +3,15 @@
 #                    LLM Evaluation Runner
 # ═══════════════════════════════════════════════════════════════════
 #
-# Runs 12 benchmarks via Slurm. Each benchmark = 1 small job:
+# Runs comprehensive benchmark suite via Slurm. Each benchmark = 1 job:
 #   - 4 CPUs, 16GB RAM, NO GPUs
 #   - Multiple jobs share nodes (--exclusive is disabled)
 #
 # Usage:
 #   ./run_eval.sh                     # Run all benchmarks
-#   ./run_eval.sh --limit 10          # Quick test
+#   ./run_eval.sh --limit 10          # Quick test (10 samples each)
 #   ./run_eval.sh status              # Check progress
-#   ./run_eval.sh results             # View results
+#   ./run_eval.sh results             # View latest results
 #
 # ═══════════════════════════════════════════════════════════════════
 
@@ -23,6 +23,9 @@ VLLM_HOST="10.0.8.178"
 VLLM_PORT="8000"
 MODEL_ID="openai/gpt-oss-20b"
 
+# Config file (eval_full_suite.yaml = 18 benchmarks, eval_suite.yaml = 8 benchmarks)
+CONFIG_FILE="configs/eval_full_suite.yaml"
+
 # ═══════════════════════════════════════════════════════════════════
 
 set -e
@@ -31,25 +34,37 @@ cd "$SCRIPT_DIR"
 
 CHAT_URL="http://${VLLM_HOST}:${VLLM_PORT}/v1/chat/completions"
 COMPLETIONS_URL="http://${VLLM_HOST}:${VLLM_PORT}/v1/completions"
-export COMPLETIONS_URL
+JUDGE_URL="http://${VLLM_HOST}:${VLLM_PORT}/v1"
+export COMPLETIONS_URL JUDGE_URL
+
+# API keys (vLLM doesn't require auth, so we use dummy values)
+export API_KEY=dummy
+export JUDGE_API_KEY=dummy
+
+# Unique adapter ports per benchmark to avoid port collisions on shared nodes
+# Each benchmark container uses its own port for the internal adapter proxy
+for i in {1..30}; do
+    export "ADAPTER_PORT_$i=$((4000 + i))"
+done
 
 show_help() {
     cat << EOF
 Usage: $0 [command] [options]
 
 Commands:
-  (none)        Run full benchmark suite (12 jobs)
+  (none)        Run full benchmark suite
   status        Check job status
   results       View latest results
   kill          Cancel all jobs
   list          List recent runs
 
 Options:
-  --limit N     Limit each benchmark to N samples
+  --limit N     Limit each benchmark to N samples (for quick validation)
 
 Config:
-  vLLM:  $VLLM_HOST:$VLLM_PORT
-  Model: $MODEL_ID
+  vLLM:   $VLLM_HOST:$VLLM_PORT
+  Model:  $MODEL_ID
+  Config: $CONFIG_FILE
 
 Each job requests: 4 CPUs, 16GB RAM, 0 GPUs
 Jobs share nodes - won't block other users.
@@ -65,13 +80,17 @@ run_eval() {
         esac
     done
     
+    # Count benchmarks in config
+    NUM_BENCHMARKS=$(grep -c "^\s*- name:" "$CONFIG_FILE" 2>/dev/null || echo "?")
+    
     echo "═══════════════════════════════════════════════════════════════"
     echo "Running LLM Evaluation"
     echo "═══════════════════════════════════════════════════════════════"
-    echo "vLLM:  ${VLLM_HOST}:${VLLM_PORT}"
-    echo "Model: ${MODEL_ID}"
-    echo "Jobs:  12 benchmarks (4 CPUs, 16GB each, no GPUs)"
-    [[ -n "$LIMIT" ]] && echo "Limit: $LIMIT samples/benchmark"
+    echo "vLLM:   ${VLLM_HOST}:${VLLM_PORT}"
+    echo "Model:  ${MODEL_ID}"
+    echo "Config: ${CONFIG_FILE}"
+    echo "Jobs:   ${NUM_BENCHMARKS} benchmarks (4 CPUs, 16GB each, no GPUs)"
+    [[ -n "$LIMIT" ]] && echo "Limit:  $LIMIT samples/benchmark"
     echo "═══════════════════════════════════════════════════════════════"
     echo ""
     
@@ -85,7 +104,7 @@ run_eval() {
     
     CMD=(
         uv run nemo-evaluator-launcher run
-        --config configs/eval_suite.yaml
+        --config "$CONFIG_FILE"
         -o "target.api_endpoint.url=${CHAT_URL}"
         -o "target.api_endpoint.model_id=${MODEL_ID}"
     )
